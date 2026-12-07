@@ -7,24 +7,44 @@ name = "napari-particle-tracker"
 version = "0.0.1"
 description = "A napari plugin for puncta detection and tracking in live-cell image series of neurons expressing tagged proteins or RNAs"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 license = {text = "BSD-3-Clause"}
 authors = [
   { name = "Dan Kelpsch", email = "dank@datatecnica.com" }
 ]
+keywords = ["napari", "particle tracking", "live-cell imaging", "puncta", "kymograph"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Framework :: napari",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: BSD License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Scientific/Engineering :: Bio-Informatics",
+  "Topic :: Scientific/Engineering :: Image Processing",
+]
 
-# These packages are needed when the plugin runs
+# Packages needed when the plugin runs. napari itself is listed without a Qt
+# backend on purpose: install one yourself (for example `pip install "napari[all]"`).
 dependencies = [
   "numpy>=1.24",
   "scipy>=1.10",
   "scikit-image>=0.21",
   "pandas>=2.0",
   "dask>=2023.2",
-  "napari[all]>=0.5", 
+  "napari>=0.5",
+  "qtpy>=2.0",
   "magicgui>=0.4",
   "shapely>=2.0",
   "trackpy>=0.6",
   "filterpy>=1.4.5",
+  "opencv-python>=4.5",
+  "imageio>=2.30",
+  "pillow>=9.0",
   "nd2>=0.7",
   "tifffile>=2023.1.23",
   "czifile>=2019.7.2",
@@ -32,6 +52,13 @@ dependencies = [
   "oiffile>=2023.8.30",
 ]
 
-# Entry point for napari to find your plugin's manifest
+[project.optional-dependencies]
+# Convenience extra that also installs napari with a Qt backend.
+qt = ["napari[all]>=0.5"]
+
+# Entry point for napari to find the plugin's manifest
 [project.entry-points."napari.manifest"]
 napari-particle-tracker = "napari_particle_tracker:napari.yaml"
+
+[tool.hatch.build.targets.wheel]
+packages = ["napari_particle_tracker"]

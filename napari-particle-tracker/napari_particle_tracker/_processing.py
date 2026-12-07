@@ -1,13 +1,10 @@
 # _processing.py
 import numpy as np
 import pandas as pd
-import trackpy as tp
 
 from scipy.ndimage import median_filter
-from scipy.spatial import cKDTree
 from skimage.feature import blob_log
 from dask import delayed, compute
-from shapely.geometry import LineString
 
 def preprocess_stack_single_channel(
     img_stack: np.ndarray,

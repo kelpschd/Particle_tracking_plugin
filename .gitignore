@@ -3,3 +3,17 @@
 /.DS_Store
 .vscode
 __pycache__/
+
+# Python environments (the local venv lives next to the package)
+/particle_tracking_plugin/
+.venv/
+venv/
+
+# Packaging and test artifacts
+build/
+dist/
+*.egg-info/
+.pytest_cache/
+
+# Notebooks
+.ipynb_checkpoints/
