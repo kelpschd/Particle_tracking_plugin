@@ -388,6 +388,39 @@ def tracking_widget(
 # -------------------------
 # UI: Tracks list widget
 # -------------------------
+def _sync_tracks_layer(viewer, all_tracks: pd.DataFrame) -> None:
+    """Show ``all_tracks`` (particle, frame, y, x) in the viewer's Tracks layer.
+
+    Updates the first existing Tracks layer. If there is none (tracks annotated from
+    scratch, with no tracking run), a "Manual tracks" layer is created; its metadata marks
+    the source as manual annotation, which the CSV export writes into a ``track_source``
+    column.
+    """
+    data, props = dataframe_to_tracks_layer_data(all_tracks)
+    tracks_layers = [ly for ly in viewer.layers if ly.__class__.__name__ == "Tracks"]
+    if tracks_layers:
+        layer = tracks_layers[0]
+        layer.data = data
+        try:
+            layer.properties = props
+        except Exception:
+            pass
+        return
+
+    layer = viewer.add_tracks(
+        data,
+        name="Manual tracks",
+        properties=props,
+        tail_length=10,
+        head_length=0,
+        blending="translucent",
+    )
+    layer.metadata["particle_tracking"] = {
+        "role": "tracks",
+        "run_params": {"source": "manual_annotation"},
+    }
+
+
 class TracksListWidget(QWidget):
     """
     A simple widget that lists tracks and provides a 'Show' button for each.
@@ -667,16 +700,13 @@ class TracksListWidget(QWidget):
         """Open editor in new-track mode."""
         state = get_or_create_validation_state(self.viewer)
         
-        # Generate new particle ID (max existing + 1)
-        if state.pending_df.empty and state.kept_df.empty:
-            new_pid = 0
-        else:
-            all_particles = []
-            if not state.pending_df.empty:
-                all_particles.extend(state.pending_df["particle"].astype(int).unique())
-            if not state.kept_df.empty:
-                all_particles.extend(state.kept_df["particle"].astype(int).unique())
-            new_pid = max(all_particles) + 1 if all_particles else 0
+        # Generate new particle ID (max existing + 1). Deleted tracks count too,
+        # so a new track never reuses the id of a deleted one.
+        all_particles = []
+        for df_ in (state.pending_df, state.kept_df, state.deleted_df):
+            if not df_.empty and "particle" in df_.columns:
+                all_particles.extend(df_["particle"].astype(int).unique())
+        new_pid = max(all_particles) + 1 if all_particles else 0
         
         # Open editor with empty dataframe
         empty_df = pd.DataFrame(columns=["frame", "y", "x"])
@@ -727,20 +757,12 @@ class TracksListWidget(QWidget):
         updated = pd.concat([state.pending_df, new_rows], ignore_index=True)
         state.pending_df = updated.sort_values(["particle", "frame"]).reset_index(drop=True)
 
-        # Sync to Tracks layer
+        # Sync to Tracks layer (creates one if this is the first track)
         try:
             all_tracks = pd.concat(
                 [state.pending_df, state.kept_df], ignore_index=True
             )
-            data, props = dataframe_to_tracks_layer_data(all_tracks)
-            tracks_layers = [ly for ly in self.viewer.layers if ly.__class__.__name__ == "Tracks"]
-            if tracks_layers:
-                layer = tracks_layers[0]
-                layer.data = data
-                try:
-                    layer.properties = props
-                except Exception:
-                    pass
+            _sync_tracks_layer(self.viewer, all_tracks)
         except Exception as e:
             show_warning(f"Could not sync new track to Tracks layer: {e}")
 

@@ -206,11 +206,16 @@ def make_plugin_gui(viewer=None, **_):
             tracks_layers = [
                 ly for ly in viewer.layers if ly.__class__.__name__ == "Tracks"
             ]
-            if not tracks_layers:
-                show_warning("Run tracking first to populate the validation queue.")
-                return
-            df = tracks_layer_to_dataframe(tracks_layers[0])
-            init_validation_from_tracks(viewer, df)
+            if tracks_layers:
+                df = tracks_layer_to_dataframe(tracks_layers[0])
+                init_validation_from_tracks(viewer, df)
+            else:
+                # No tracking run yet: still open the panel so tracks can be
+                # annotated from scratch with "Add Manual Track".
+                show_info(
+                    "No tracks yet. Use 'Add Manual Track' to annotate from scratch, "
+                    "or run tracking first."
+                )
         vid = id(viewer)
         existing = _TRACKS_LIST_WIDGETS.get(vid)
         widget_alive = (
