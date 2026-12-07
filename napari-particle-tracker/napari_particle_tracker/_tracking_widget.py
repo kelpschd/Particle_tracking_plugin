@@ -18,9 +18,10 @@ from qtpy.QtWidgets import (
     QHBoxLayout,
     QMessageBox,
     QLineEdit,
-    QFormLayout
+    QFormLayout,
+    QCheckBox,
 )
-from qtpy.QtCore import Qt, Signal, QObject
+from qtpy.QtCore import Qt, Signal, QObject, QTimer
 
 import napari
 from napari.layers import Points, Image as NapariImage
@@ -846,6 +847,12 @@ class TrackEditorWidget(QWidget):
         self.remove_btn = QPushButton("Remove selected")
         br.addWidget(self.add_btn)
         br.addWidget(self.remove_btn)
+        self.auto_advance = QCheckBox("Auto-advance frame")
+        self.auto_advance.setChecked(True)
+        self.auto_advance.setToolTip(
+            "While adding spots, move to the next frame after every click."
+        )
+        br.addWidget(self.auto_advance)
         br.addStretch(1)
         layout.addLayout(br)
 
@@ -866,6 +873,8 @@ class TrackEditorWidget(QWidget):
 
     def load_track(self, pid: int, spots_df: pd.DataFrame, is_validated: bool = False, is_new_track: bool = False):
         """Populate the editor with the given particle id's rows (frame,y,x)."""
+        if getattr(self, "_picking", False):
+            self._stop_pick_mode()
         self.current_pid = int(pid)
         self._is_validated = is_validated
         self._is_new_track = is_new_track
@@ -955,10 +964,39 @@ class TrackEditorWidget(QWidget):
         self.table.setCurrentCell(r, 0)
         self.table.editItem(self.table.item(r, 0))
     
+    def _append_spot_row(self, frame_idx: int, y_val: float, x_val: float):
+        """Append one spot (frame, y, x) to the editor table and select it."""
+        r = self.table.rowCount()
+        self.table.insertRow(r)
+        self.table.setItem(r, 0, QTableWidgetItem(str(frame_idx)))
+        self.table.setItem(r, 1, QTableWidgetItem(f"{y_val:.6f}"))
+        self.table.setItem(r, 2, QTableWidgetItem(f"{x_val:.6f}"))
+        show_btn = QPushButton("Show")
+        show_btn.setMaximumWidth(56); show_btn.setMaximumHeight(22)
+        show_btn.clicked.connect(lambda _c, row=r: self._on_show_spot_from_row(row))
+        container = QWidget()
+        vlay = QVBoxLayout(container)
+        vlay.setContentsMargins(0, 0, 0, 0)
+        vlay.setAlignment(Qt.AlignHCenter | Qt.AlignVCenter)
+        vlay.addWidget(show_btn)
+        self.table.setCellWidget(r, 3, container)
+        self.table.setCurrentCell(r, 0)
+        item = self.table.item(r, 0)
+        if item is not None:
+            self.table.scrollToItem(item)
+
     def _start_pick_mode(self, viewer):
+        """Continuous pick mode: every click in the canvas adds a spot at the current frame.
+
+        With "Auto-advance frame" checked the viewer then steps to the next frame, so a
+        track is a run of clicks. Pick mode stays on until the button is pressed again,
+        Esc is pressed, or the track is saved or cancelled.
+        """
         self._picking = True
-        self.add_btn.setText("Click in viewer (Esc to cancel)")
-        self.add_btn.setEnabled(False)
+        self._pick_busy = False
+        self._last_picked = None
+        self.add_btn.setText("Stop adding (Esc)")
+        self.add_btn.setEnabled(True)
 
         for layer in list(viewer.layers):
             if getattr(layer, "name", "") == "_pick_point_temp":
@@ -982,49 +1020,48 @@ class TrackEditorWidget(QWidget):
             pass
         self._install_cancel_shortcut()
 
+        def _after_pick(frame_idx: int):
+            """Runs once the click event has finished: clear the temp point, advance."""
+            try:
+                if getattr(self, "_picking", False):
+                    self._pick_busy = True
+                    try:
+                        tmp.data = np.empty((0, 2))
+                    finally:
+                        self._pick_busy = False
+                    if self.auto_advance.isChecked():
+                        n_frames = int(viewer.dims.nsteps[0])
+                        if frame_idx + 1 < n_frames:
+                            viewer.dims.set_point(0, frame_idx + 1)
+            except Exception as e:
+                show_warning(f"Could not reset after pick: {e}")
+
         def _on_data_changed(event=None):
+            if self._pick_busy or not getattr(self, "_picking", False):
+                return
             try:
                 data = np.asarray(tmp.data)
                 if data is None or data.size == 0:
                     return
                 last = data[-1]
-                y_val = float(last[-2]) if len(last) >= 2 else 0.0
-                x_val = float(last[-1]) if len(last) >= 1 else 0.0
+                y_val = float(last[-2])
+                x_val = float(last[-1])
                 try:
-                    frame_idx = int(tuple(viewer.dims.point)[0])
+                    frame_idx = int(round(float(tuple(viewer.dims.point)[0])))
                 except Exception:
                     frame_idx = 0
 
-                r = self.table.rowCount()
-                self.table.insertRow(r)
-                self.table.setItem(r, 0, QTableWidgetItem(str(frame_idx)))
-                self.table.setItem(r, 1, QTableWidgetItem(f"{y_val:.6f}"))
-                self.table.setItem(r, 2, QTableWidgetItem(f"{x_val:.6f}"))
-                show_btn = QPushButton("Show")
-                show_btn.setMaximumWidth(56); show_btn.setMaximumHeight(22)
-                show_btn.clicked.connect(lambda _c, row=r: self._on_show_spot_from_row(row))
-                container = QWidget()
-                vlay = QVBoxLayout(container)
-                vlay.setContentsMargins(0, 0, 0, 0)
-                vlay.setAlignment(Qt.AlignHCenter | Qt.AlignVCenter)
-                vlay.addWidget(show_btn)
-                self.table.setCellWidget(r, 3, container)
+                key = (frame_idx, round(y_val, 6), round(x_val, 6))
+                if key != self._last_picked:  # ignore a repeated event for the same click
+                    self._last_picked = key
+                    self._append_spot_row(frame_idx, y_val, x_val)
 
-                try:
-                    tmp.events.data.disconnect(_on_data_changed)
-                except Exception:
-                    pass
-                try:
-                    viewer.layers.remove(tmp)
-                except Exception:
-                    pass
-                self._tmp_pick_layer = None
-                self._stop_pick_mode()
-                self.table.setCurrentCell(r, 0)
+                # Do not touch the layer from inside its own event; do it right after.
+                self._pick_busy = True
+                QTimer.singleShot(0, lambda f=frame_idx: _after_pick(f))
             except Exception as e:
-                print("Pick handler error:", e)
+                show_warning(f"Pick error, spot not added: {e}")
                 self._stop_pick_mode()
-                self._manual_add_row()
 
         try:
             tmp.events.data.connect(_on_data_changed)
@@ -1037,6 +1074,7 @@ class TrackEditorWidget(QWidget):
 
     def _stop_pick_mode(self):
         self._picking = False
+        self._pick_busy = False
         try:
             self.add_btn.setText("Add spot")
             self.add_btn.setEnabled(True)
@@ -1096,11 +1134,15 @@ class TrackEditorWidget(QWidget):
         return pd.DataFrame(rows) if rows else pd.DataFrame(columns=["frame", "y", "x"])
 
     def _on_cancel(self):
+        if getattr(self, "_picking", False):
+            self._stop_pick_mode()
         self.setVisible(False)
         self.current_pid = None
         self._is_new_track = False
 
     def _on_save(self):
+        if getattr(self, "_picking", False):
+            self._stop_pick_mode()
         try:
             df = self._gather_table_df()
         except ValueError as e:
