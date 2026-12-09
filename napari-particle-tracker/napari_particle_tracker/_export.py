@@ -1025,7 +1025,7 @@ class ExportWidget(QWidget):
                 "Tracking parameters not found — re-run tracking before exporting "
                 "to ensure accurate metadata."
             )
-        image_meta = {"image_name": getattr(self.image_import_widget, "nd2_path", "")}
+        image_meta = {"image_name": getattr(self.image_import_widget, "image_path", None) or ""}
         return spot_meta, track_meta, image_meta
 
     def _get_channel_colors(self):
@@ -1118,7 +1118,7 @@ class ExportWidget(QWidget):
             out_dir = self._require_movie_dir()
             df = self._get_export_df()
             arr = self._get_image_array()
-            image_name = getattr(self.image_import_widget, "nd2_path", "image.nd2")
+            image_name = getattr(self.image_import_widget, "image_path", None) or "image.nd2"
             channel_colors = self._get_channel_colors()
 
             fmt = self.export_format.currentText().strip().upper()
@@ -1155,7 +1155,7 @@ class ExportWidget(QWidget):
             out_dir = self._require_kymo_dir()
             df = self._get_export_df()
             arr = self._get_image_array()
-            image_name = getattr(self.image_import_widget, "nd2_path", "image.nd2")
+            image_name = getattr(self.image_import_widget, "image_path", None) or "image.nd2"
             export_all_track_kymographs_from_array(
                 img_array=arr, tracks_df=df, out_root=out_dir,
                 image_name=image_name, L=200, W=9,

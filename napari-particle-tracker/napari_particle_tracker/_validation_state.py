@@ -7,6 +7,10 @@ VALIDATION_STATE_KEY = "_pt_validation_state"
 
 _STATE_REGISTRY: dict = {}
 
+# Attributes whose reassignment triggers an autosave (see _autosave.py).
+_AUTOSAVED_FIELDS = ("pending_df", "kept_df", "deleted_df")
+
+
 @dataclass
 class ValidationState:
     """
@@ -16,10 +20,22 @@ class ValidationState:
     pending_df  : tracks not yet reviewed
     kept_df     : tracks manually validated/kept
     deleted_df  : tracks manually rejected
+
+    Reassigning any of the three DataFrames calls ``_autosave_cb`` (set by get_or_create_validation_state)
+    so the state is written to a recovery file after every change.
     """
     pending_df: pd.DataFrame = field(default_factory=lambda: pd.DataFrame())
     kept_df: pd.DataFrame = field(default_factory=lambda: pd.DataFrame())
     deleted_df: pd.DataFrame = field(default_factory=lambda: pd.DataFrame())
+
+    def __setattr__(self, name, value):
+        object.__setattr__(self, name, value)
+        cb = self.__dict__.get("_autosave_cb")
+        if cb is not None and name in _AUTOSAVED_FIELDS:
+            try:
+                cb()
+            except Exception:
+                pass  # autosave must never break annotation
 
     # Load initial track data 
     def load_tracks(self, tracks_df: pd.DataFrame) -> None:
@@ -139,7 +155,14 @@ def get_validation_state(viewer) -> ValidationState | None:
 def get_or_create_validation_state(viewer) -> ValidationState:
     vid = id(viewer)
     if vid not in _STATE_REGISTRY:
-        _STATE_REGISTRY[vid] = ValidationState()
+        state = ValidationState()
+        try:
+            from . import _autosave
+
+            object.__setattr__(state, "_autosave_cb", lambda v=viewer: _autosave.schedule(v))
+        except Exception:
+            pass  # run without autosave rather than fail to start
+        _STATE_REGISTRY[vid] = state
     return _STATE_REGISTRY[vid]
 
 
