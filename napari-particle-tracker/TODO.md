@@ -22,7 +22,10 @@ Planned work for napari-particle-tracker, roughly in priority order.
 
 - [x] Continuous "Add spot" mode: click repeatedly, auto-advance one frame per click (checkbox), Esc or the button to stop.
       Written 2026-12-07; not yet tested in the GUI.
-- [ ] Autosave of the validation state (it is currently held in memory only).
+- [x] Autosave of the validation state to `~/napari_particle_tracker_autosave/` (`_autosave.py`; debounced, atomic,
+      old sessions kept). Written 2026-12-08; the non-GUI logic is tested (`tests/test_autosave.py`) and the user
+      confirmed in napari on 2026-12-08 that it works.
+- [ ] Warn when closing napari with tracks that have not been exported (autosave covers the data, not the habit).
 - [ ] Per-point provenance column in exports (manual / Kalman / edited), not only the per-layer `track_source`.
 
 ## Project hygiene

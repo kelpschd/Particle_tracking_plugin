@@ -62,6 +62,16 @@ viewer.window.add_plugin_dock_widget("napari-particle-tracker")
 napari.run()
 ```
 
+## Autosave
+
+Every change to your tracks (keep, delete, edit, add a manual track, run tracking) is written a moment later to a
+recovery CSV, so a closed or crashed napari window does not lose your work. The files are in
+`~/napari_particle_tracker_autosave/` (set `NAPARI_PARTICLE_TRACKER_AUTOSAVE_DIR` to put them elsewhere), one
+rolling file per image: `<image>__autosave.csv`. The first write of a new session moves the previous session's file
+to `<image>__autosave.<date-time>.csv`, so old recovery files are never overwritten. The CSV has a `status` column
+(`kept`, `deleted` or `pending`); to recover, keep the `kept` rows (and `pending` if you had not reviewed them).
+Autosave is a safety net, not a replacement for the Export tab.
+
 ## Output format
 
 Exported track CSVs contain one row per detection with the columns `particle` (track id), `frame` (0-based),
@@ -71,8 +81,9 @@ ids are not stable across files.
 ## Known limitations
 
 - Linked positions are the Kalman filter's estimates, not the raw detector output.
-- Validation state is not saved automatically.
-- There are no automated tests yet.
+- Validation state is autosaved for recovery (see above), but napari does not warn you on closing with tracks you
+  have not exported.
+- Automated tests cover only the non-GUI code (`pytest tests`).
 
 ## License
 

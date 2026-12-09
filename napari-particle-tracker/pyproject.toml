@@ -55,6 +55,7 @@ dependencies = [
 [project.optional-dependencies]
 # Convenience extra that also installs napari with a Qt backend.
 qt = ["napari[all]>=0.5"]
+test = ["pytest>=7"]
 
 # Entry point for napari to find the plugin's manifest
 [project.entry-points."napari.manifest"]
